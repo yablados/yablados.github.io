@@ -1,1 +1,1532 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Бабл — веб-приложение с игрой в кубики</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.0.20/index.min.css">
+  <style>
+    :root{
+      --bg:#090716;
+      --bg2:#120b2d;
+      --surface:rgba(255,255,255,.075);
+      --surface2:rgba(255,255,255,.115);
+      --line:rgba(255,255,255,.16);
+      --text:#fff8ff;
+      --muted:#cfc4e8;
+      --soft:#9f91bd;
+      --violet:#8b5cf6;
+      --purple:#c026d3;
+      --pink:#ff4ecd;
+      --cyan:#22d3ee;
+      --blue:#3b82f6;
+      --lime:#a3ff12;
+      --amber:#ffb020;
+      --red:#ff4d6d;
+      --green:#34d399;
+      --shadow:0 24px 80px rgba(0,0,0,.38);
+      --radius:28px;
+      --navH:78px;
+    }
+
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      min-height:100vh;
+      font-family:"Manrope Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color:var(--text);
+      background:
+        radial-gradient(circle at 18% 12%, rgba(255,78,205,.24), transparent 34%),
+        radial-gradient(circle at 84% 10%, rgba(34,211,238,.20), transparent 30%),
+        radial-gradient(circle at 52% 78%, rgba(163,255,18,.12), transparent 32%),
+        linear-gradient(135deg, var(--bg), var(--bg2) 48%, #070a1d);
+      overflow-x:hidden;
+    }
+
+    body::before{
+      content:"";
+      position:fixed;
+      inset:0;
+      pointer-events:none;
+      z-index:-3;
+      opacity:.34;
+      background-image:
+        linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+      background-size:44px 44px;
+      mask-image:linear-gradient(to bottom, black, transparent 88%);
+    }
+
+    body::after{
+      content:"";
+      position:fixed;
+      inset:-20%;
+      pointer-events:none;
+      z-index:-2;
+      background:
+        conic-gradient(from 120deg at 30% 30%, transparent, rgba(255,78,205,.16), transparent 28%, rgba(34,211,238,.13), transparent 58%, rgba(163,255,18,.09), transparent);
+      filter:blur(70px);
+      animation:auroraSpin 22s linear infinite;
+    }
+
+    @keyframes auroraSpin{to{transform:rotate(360deg)}}
+    @keyframes floatBubble{
+      0%,100%{transform:translate3d(0,0,0) scale(1)}
+      35%{transform:translate3d(18px,-28px,0) scale(1.05)}
+      70%{transform:translate3d(-16px,18px,0) scale(.96)}
+    }
+    @keyframes pulseGlow{
+      0%,100%{box-shadow:0 0 0 rgba(255,78,205,0), 0 18px 55px rgba(139,92,246,.22)}
+      50%{box-shadow:0 0 42px rgba(255,78,205,.28), 0 18px 70px rgba(34,211,238,.18)}
+    }
+    @keyframes popIn{
+      from{opacity:0; transform:translateY(18px) scale(.96)}
+      to{opacity:1; transform:translateY(0) scale(1)}
+    }
+    @keyframes shimmer{
+      from{background-position:0% 50%}
+      to{background-position:200% 50%}
+    }
+    @keyframes diceRoll{
+      0%{transform:rotateX(0) rotateY(0) translateY(0)}
+      25%{transform:rotateX(160deg) rotateY(90deg) translateY(-18px)}
+      55%{transform:rotateX(310deg) rotateY(240deg) translateY(8px)}
+      100%{transform:rotateX(720deg) rotateY(540deg) translateY(0)}
+    }
+    @keyframes confettiFall{
+      to{transform:translate3d(var(--dx), 120px, 0) rotate(540deg); opacity:0}
+    }
+
+    ::selection{background:rgba(255,78,205,.45); color:white}
+    ::-webkit-scrollbar{width:12px;height:12px}
+    ::-webkit-scrollbar-track{background:#0c0920;border-radius:999px}
+    ::-webkit-scrollbar-thumb{
+      background:linear-gradient(var(--pink), var(--cyan));
+      border:3px solid #0c0920;
+      border-radius:999px;
+    }
+    ::-webkit-scrollbar-thumb:hover{background:linear-gradient(var(--lime), var(--pink))}
+
+    a{color:inherit;text-decoration:none}
+    button,input,select,textarea{font:inherit}
+    button{cursor:pointer}
+    .shell{width:min(1220px, calc(100% - 32px)); margin-inline:auto}
+    .glass{
+      background:linear-gradient(145deg, rgba(255,255,255,.13), rgba(255,255,255,.055));
+      border:1px solid var(--line);
+      box-shadow:var(--shadow);
+      backdrop-filter:blur(22px);
+      -webkit-backdrop-filter:blur(22px);
+    }
+
+    .bubble-field{position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none}
+    .bubble{
+      position:absolute;
+      width:var(--s);
+      height:var(--s);
+      left:var(--x);
+      top:var(--y);
+      border-radius:50%;
+      background:
+        radial-gradient(circle at 30% 24%, rgba(255,255,255,.85), rgba(255,255,255,.18) 18%, transparent 28%),
+        radial-gradient(circle at 68% 72%, var(--c2), transparent 46%),
+        linear-gradient(135deg, var(--c1), rgba(255,255,255,.05));
+      opacity:var(--o);
+      filter:blur(var(--b));
+      animation:floatBubble var(--t) ease-in-out infinite;
+      animation-delay:var(--d);
+      border:1px solid rgba(255,255,255,.16);
+    }
+
+    .nav{
+      position:fixed;
+      top:14px;
+      left:50%;
+      transform:translateX(-50%);
+      width:min(1220px, calc(100% - 28px));
+      height:64px;
+      z-index:50;
+      border-radius:24px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:10px 12px 10px 18px;
+    }
+    .brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:-.04em}
+    .brand-mark{
+      width:42px;height:42px;border-radius:16px;
+      background:radial-gradient(circle at 30% 25%, white 0 8%, transparent 10%), linear-gradient(135deg,var(--pink),var(--violet),var(--cyan));
+      box-shadow:0 0 34px rgba(255,78,205,.35);
+      position:relative;
+    }
+    .brand-mark::after{
+      content:"";
+      position:absolute;
+      width:15px;height:15px;border-radius:50%;
+      right:-4px;bottom:-4px;
+      background:var(--lime);
+      border:3px solid #120b2d;
+    }
+    .nav-links{display:flex;align-items:center;gap:6px}
+    .nav-link{
+      color:var(--muted);
+      padding:10px 13px;
+      border-radius:15px;
+      font-size:14px;
+      transition:.22s ease;
+    }
+    .nav-link:hover,.nav-link.active{color:white;background:rgba(255,255,255,.1)}
+    .nav-actions{display:flex;align-items:center;gap:8px}
+    .icon-btn,.btn{
+      border:0;
+      color:white;
+      border-radius:16px;
+      transition:transform .18s ease, box-shadow .18s ease, background .18s ease, opacity .18s ease;
+      position:relative;
+      isolation:isolate;
+    }
+    .icon-btn{
+      width:44px;height:44px;
+      display:grid;place-items:center;
+      background:rgba(255,255,255,.1);
+      border:1px solid rgba(255,255,255,.12);
+    }
+    .btn{
+      display:inline-flex;align-items:center;justify-content:center;gap:9px;
+      min-height:44px;
+      padding:12px 17px;
+      font-weight:850;
+      background:rgba(255,255,255,.1);
+      border:1px solid rgba(255,255,255,.14);
+    }
+    .btn.primary{
+      background:linear-gradient(110deg,var(--pink),var(--violet),var(--cyan),var(--pink));
+      background-size:220% 100%;
+      animation:shimmer 6s linear infinite;
+      box-shadow:0 16px 42px rgba(139,92,246,.32);
+    }
+    .btn.lime{background:linear-gradient(135deg,#77e600,var(--lime)); color:#101600}
+    .btn.danger{background:rgba(255,77,109,.16); color:#ffdce4; border-color:rgba(255,77,109,.35)}
+    .btn.ghost{background:rgba(255,255,255,.07)}
+    .btn.small{min-height:36px;padding:8px 12px;border-radius:13px;font-size:13px}
+    .icon-btn:hover,.btn:hover{transform:translateY(-2px)}
+    .icon-btn:active,.btn:active{transform:translateY(0) scale(.98)}
+    .btn:disabled{opacity:.48; cursor:not-allowed; transform:none}
+
+    main{padding-top:calc(var(--navH) + 28px)}
+    section{scroll-margin-top:100px}
+    .hero{
+      min-height:calc(100vh - 110px);
+      display:grid;
+      grid-template-columns:1.04fr .96fr;
+      gap:26px;
+      align-items:center;
+      padding:34px 0 42px;
+    }
+    .eyebrow{
+      display:inline-flex;align-items:center;gap:9px;
+      padding:8px 12px;
+      border-radius:999px;
+      background:rgba(163,255,18,.1);
+      border:1px solid rgba(163,255,18,.22);
+      color:#dcffc0;
+      font-weight:800;
+      font-size:13px;
+      margin-bottom:18px;
+    }
+    .dot{width:9px;height:9px;border-radius:50%;background:var(--lime);box-shadow:0 0 18px var(--lime)}
+    h1,h2,h3,p{margin-top:0}
+    h1{
+      font-size:clamp(44px, 7vw, 86px);
+      line-height:.92;
+      letter-spacing:-.075em;
+      margin-bottom:22px;
+    }
+    .gradient-text{
+      background:linear-gradient(100deg,#fff,var(--pink) 28%,var(--cyan) 62%,var(--lime));
+      -webkit-background-clip:text;
+      background-clip:text;
+      color:transparent;
+    }
+    .lead{
+      color:var(--muted);
+      font-size:clamp(17px,2vw,21px);
+      line-height:1.7;
+      max-width:650px;
+      margin-bottom:26px;
+    }
+    .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:28px}
+    .stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:650px}
+    .stat-card{border-radius:22px;padding:17px;background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.12)}
+    .stat-value{font-size:26px;font-weight:950;letter-spacing:-.04em}
+    .stat-label{color:var(--soft);font-size:13px;margin-top:4px}
+
+    .hero-panel{
+      border-radius:36px;
+      padding:22px;
+      position:relative;
+      overflow:hidden;
+      animation:pulseGlow 5s ease-in-out infinite;
+    }
+    .hero-panel::before{
+      content:"";
+      position:absolute;inset:-2px;
+      background:
+        radial-gradient(circle at 20% 18%, rgba(255,78,205,.24), transparent 28%),
+        radial-gradient(circle at 86% 28%, rgba(34,211,238,.20), transparent 30%),
+        radial-gradient(circle at 50% 92%, rgba(163,255,18,.14), transparent 34%);
+      pointer-events:none;
+    }
+    .panel-inner{position:relative}
+    .orbital-card{
+      min-height:470px;
+      border-radius:30px;
+      background:linear-gradient(160deg, rgba(12,9,32,.72), rgba(255,255,255,.07));
+      border:1px solid rgba(255,255,255,.14);
+      padding:22px;
+      overflow:hidden;
+      position:relative;
+    }
+    .orbit{
+      position:absolute;
+      border:1px dashed rgba(255,255,255,.14);
+      border-radius:50%;
+      inset:50% auto auto 50%;
+      transform:translate(-50%,-50%);
+    }
+    .orbit.o1{width:310px;height:310px;animation:auroraSpin 24s linear infinite}
+    .orbit.o2{width:430px;height:430px;animation:auroraSpin 34s linear infinite reverse}
+    .floating-tile{
+      position:absolute;
+      border-radius:24px;
+      padding:16px;
+      background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.16);
+      backdrop-filter:blur(16px);
+      box-shadow:0 18px 50px rgba(0,0,0,.22);
+      animation:floatBubble 6s ease-in-out infinite;
+    }
+    .tile-a{left:26px;top:34px;width:190px}
+    .tile-b{right:22px;top:100px;width:170px;animation-delay:-1.4s}
+    .tile-c{left:50%;bottom:38px;transform:translateX(-50%);width:250px;animation-delay:-2.2s}
+    .mini-title{font-size:13px;color:var(--soft);font-weight:800;margin-bottom:8px}
+    .mini-big{font-size:30px;font-weight:950;letter-spacing:-.05em}
+    .progress{height:10px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:12px}
+    .progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--pink),var(--cyan),var(--lime))}
+    .center-bubble{
+      position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);
+      width:176px;height:176px;border-radius:50%;
+      background:
+        radial-gradient(circle at 32% 24%, white 0 8%, rgba(255,255,255,.28) 10%, transparent 24%),
+        linear-gradient(135deg,var(--pink),var(--violet) 48%,var(--cyan));
+      box-shadow:0 0 70px rgba(255,78,205,.35), inset -20px -28px 55px rgba(0,0,0,.22);
+      display:grid;place-items:center;text-align:center;font-weight:950;font-size:24px;letter-spacing:-.05em;
+    }
+
+    .section-head{
+      display:flex;align-items:end;justify-content:space-between;gap:18px;
+      margin:34px 0 18px;
+    }
+    .section-head h2{font-size:clamp(30px,4vw,48px);line-height:1;letter-spacing:-.06em;margin-bottom:8px}
+    .section-head p{color:var(--muted);line-height:1.6;margin-bottom:0;max-width:680px}
+    .app-grid{
+      display:grid;
+      grid-template-columns:310px 1fr;
+      gap:18px;
+      align-items:start;
+    }
+    .side-panel,.workspace,.game-card,.feature-card{
+      border-radius:var(--radius);
+      padding:20px;
+    }
+    .side-panel{position:sticky;top:96px}
+    .field{display:grid;gap:8px;margin-bottom:14px}
+    .field label{font-size:13px;color:var(--muted);font-weight:800}
+    .input,.select,.textarea{
+      width:100%;
+      color:white;
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.14);
+      border-radius:16px;
+      padding:12px 13px;
+      outline:none;
+      transition:.18s ease;
+    }
+    .textarea{min-height:92px;resize:vertical}
+    .input:focus,.select:focus,.textarea:focus{border-color:rgba(34,211,238,.55);box-shadow:0 0 0 4px rgba(34,211,238,.1)}
+    .select option{background:#15102d;color:white}
+    .chips{display:flex;flex-wrap:wrap;gap:8px}
+    .chip{
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.07);
+      color:var(--muted);
+      border-radius:999px;
+      padding:8px 11px;
+      font-size:13px;
+      font-weight:800;
+      transition:.18s ease;
+    }
+    .chip.active,.chip:hover{background:rgba(255,78,205,.18);color:white;border-color:rgba(255,78,205,.35)}
+    .toolbar{
+      display:grid;
+      grid-template-columns:1fr 170px 150px auto;
+      gap:10px;
+      margin-bottom:14px;
+    }
+    .task-list{display:grid;gap:12px}
+    .task-card{
+      border-radius:24px;
+      padding:16px;
+      background:linear-gradient(145deg, rgba(255,255,255,.105), rgba(255,255,255,.055));
+      border:1px solid rgba(255,255,255,.13);
+      display:grid;
+      grid-template-columns:auto 1fr auto;
+      gap:14px;
+      align-items:start;
+      animation:popIn .28s ease both;
+      transition:.18s ease;
+      cursor:grab;
+    }
+    .task-card:hover{transform:translateY(-2px);border-color:rgba(34,211,238,.28)}
+    .task-card.dragging{opacity:.45;transform:scale(.98)}
+    .check{
+      width:26px;height:26px;border-radius:10px;border:1px solid rgba(255,255,255,.22);
+      background:rgba(255,255,255,.06);
+      display:grid;place-items:center;
+      color:#07140b;
+      flex:0 0 auto;
+    }
+    .check.done{background:var(--lime);border-color:var(--lime)}
+    .task-title{font-weight:900;font-size:17px;margin-bottom:6px;letter-spacing:-.02em}
+    .task-card.completed .task-title{text-decoration:line-through;color:var(--soft)}
+    .task-desc{color:var(--muted);font-size:14px;line-height:1.5;margin-bottom:10px}
+    .meta{display:flex;flex-wrap:wrap;gap:7px}
+    .tag{
+      display:inline-flex;align-items:center;gap:6px;
+      border-radius:999px;
+      padding:5px 9px;
+      font-size:12px;
+      font-weight:850;
+      background:rgba(255,255,255,.08);
+      color:var(--muted);
+      border:1px solid rgba(255,255,255,.1);
+    }
+    .tag.high{color:#ffdbe2;background:rgba(255,77,109,.14);border-color:rgba(255,77,109,.25)}
+    .tag.medium{color:#ffe9bd;background:rgba(255,176,32,.14);border-color:rgba(255,176,32,.25)}
+    .tag.low{color:#d9ffc2;background:rgba(163,255,18,.11);border-color:rgba(163,255,18,.2)}
+    .task-actions{display:flex;gap:7px}
+    .tiny-btn{
+      width:34px;height:34px;border-radius:12px;border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.07);color:white;display:grid;place-items:center;
+    }
+    .empty{
+      text-align:center;
+      padding:42px 20px;
+      color:var(--muted);
+      border:1px dashed rgba(255,255,255,.18);
+      border-radius:24px;
+      background:rgba(255,255,255,.045);
+    }
+
+    .game-layout{
+      display:grid;
+      grid-template-columns:1fr 340px;
+      gap:18px;
+      align-items:stretch;
+    }
+    .game-card{overflow:hidden;position:relative}
+    .game-top{
+      display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px;position:relative;
+    }
+    .score-pills{display:flex;flex-wrap:wrap;gap:9px}
+    .score-pill{
+      border-radius:18px;
+      padding:10px 13px;
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.12);
+      min-width:104px;
+    }
+    .score-pill b{display:block;font-size:22px;letter-spacing:-.04em}
+    .score-pill span{font-size:12px;color:var(--soft);font-weight:800}
+    .dice-stage{
+      min-height:270px;
+      border-radius:30px;
+      background:
+        radial-gradient(circle at 22% 20%, rgba(255,78,205,.22), transparent 32%),
+        radial-gradient(circle at 82% 72%, rgba(34,211,238,.18), transparent 34%),
+        rgba(255,255,255,.055);
+      border:1px solid rgba(255,255,255,.12);
+      display:grid;
+      place-items:center;
+      position:relative;
+      overflow:hidden;
+    }
+    .dice-row{display:flex;gap:22px;perspective:800px;z-index:2}
+    .die{
+      width:104px;height:104px;border-radius:26px;
+      background:linear-gradient(145deg,#fff,#ded7ff);
+      box-shadow:0 22px 48px rgba(0,0,0,.32), inset -10px -12px 22px rgba(139,92,246,.18);
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      grid-template-rows:repeat(3,1fr);
+      padding:17px;
+      gap:8px;
+      transform-style:preserve-3d;
+    }
+    .die.rolling{animation:diceRoll .72s cubic-bezier(.2,.8,.2,1)}
+    .pip{
+      width:16px;height:16px;border-radius:50%;
+      background:#17102d;
+      align-self:center;justify-self:center;
+      opacity:0;
+      box-shadow:inset 0 2px 3px rgba(255,255,255,.18);
+    }
+    .pip.on{opacity:1}
+    .game-message{
+      margin-top:16px;
+      min-height:58px;
+      border-radius:20px;
+      padding:14px 16px;
+      background:rgba(255,255,255,.07);
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--muted);
+      line-height:1.45;
+    }
+    .game-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .rules{display:grid;gap:12px}
+    .rule{
+      display:flex;gap:12px;align-items:flex-start;
+      padding:14px;border-radius:20px;background:rgba(255,255,255,.065);border:1px solid rgba(255,255,255,.1);
+    }
+    .rule-icon{
+      width:34px;height:34px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto;
+      background:linear-gradient(135deg,var(--pink),var(--cyan));
+      font-weight:950;
+    }
+    .rule b{display:block;margin-bottom:4px}
+    .rule p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+    .history{
+      max-height:160px;
+      overflow:auto;
+      display:grid;
+      gap:8px;
+      padding-right:4px;
+    }
+    .history-item{
+      display:flex;justify-content:space-between;gap:10px;
+      padding:9px 10px;border-radius:14px;background:rgba(255,255,255,.055);color:var(--muted);font-size:13px;
+    }
+    .confetti{
+      position:absolute;
+      width:9px;height:14px;border-radius:4px;
+      left:50%;top:45%;
+      background:var(--cc);
+      animation:confettiFall .9s ease-out forwards;
+      pointer-events:none;
+      z-index:5;
+    }
+
+    .features{
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:18px;
+      margin-bottom:70px;
+    }
+    .feature-card{min-height:210px;position:relative;overflow:hidden}
+    .feature-card::after{
+      content:"";
+      position:absolute;width:160px;height:160px;border-radius:50%;
+      right:-55px;bottom:-60px;background:var(--fc);filter:blur(8px);opacity:.22;
+    }
+    .feature-icon{
+      width:52px;height:52px;border-radius:20px;display:grid;place-items:center;
+      background:linear-gradient(135deg,var(--pink),var(--cyan));
+      margin-bottom:18px;font-size:24px;
+    }
+    .feature-card h3{font-size:22px;letter-spacing:-.04em;margin-bottom:10px}
+    .feature-card p{color:var(--muted);line-height:1.6;margin-bottom:0}
+
+    .drawer-backdrop,.modal-backdrop{
+      position:fixed;inset:0;background:rgba(3,2,10,.58);backdrop-filter:blur(8px);
+      z-index:80;display:none;
+    }
+    .drawer-backdrop.open,.modal-backdrop.open{display:block}
+    .drawer{
+      position:fixed;right:18px;top:18px;bottom:18px;width:min(460px,calc(100% - 36px));
+      z-index:90;border-radius:30px;padding:22px;transform:translateX(calc(100% + 30px));
+      transition:.28s ease;display:flex;flex-direction:column;gap:14px;overflow:auto;
+    }
+    .drawer.open{transform:translateX(0)}
+    .drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .drawer h3{font-size:26px;letter-spacing:-.05em;margin:0}
+    .modal{
+      position:fixed;left:50%;top:50%;transform:translate(-50%,-46%) scale(.96);
+      width:min(560px,calc(100% - 32px));
+      z-index:95;border-radius:30px;padding:22px;opacity:0;pointer-events:none;transition:.22s ease;
+    }
+    .modal.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+    .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+    .modal h3{font-size:26px;letter-spacing:-.05em;margin:0}
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .form-grid .full{grid-column:1/-1}
+    .toast-zone{position:fixed;right:18px;bottom:18px;z-index:120;display:grid;gap:10px;width:min(380px,calc(100% - 36px))}
+    .toast{
+      border-radius:20px;padding:14px 15px;background:rgba(18,11,45,.92);border:1px solid rgba(255,255,255,.16);
+      box-shadow:var(--shadow);display:flex;align-items:center;justify-content:space-between;gap:12px;animation:popIn .22s ease both;
+    }
+    .toast span{color:var(--muted);font-size:14px}
+    .mobile-menu{display:none}
+
+    @media (max-width: 980px){
+      .hero,.app-grid,.game-layout{grid-template-columns:1fr}
+      .side-panel{position:relative;top:auto}
+      .toolbar{grid-template-columns:1fr 1fr}
+      .features{grid-template-columns:1fr}
+      .hero-panel{order:-1}
+      .orbital-card{min-height:390px}
+      .nav-links{
+        position:fixed;left:14px;right:14px;top:88px;
+        display:none;flex-direction:column;align-items:stretch;padding:12px;border-radius:24px;
+        background:rgba(18,11,45,.94);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(20px);
+      }
+      .nav-links.open{display:flex}
+      .mobile-menu{display:grid}
+      .nav-actions .primary{display:none}
+    }
+    @media (max-width: 640px){
+      .shell{width:min(100% - 22px,1220px)}
+      .nav{top:10px;height:60px;padding:8px 9px 8px 12px}
+      .brand span{display:none}
+      main{padding-top:88px}
+      .hero{padding-top:18px}
+      .stats-row{grid-template-columns:1fr}
+      .toolbar,.form-grid{grid-template-columns:1fr}
+      .task-card{grid-template-columns:auto 1fr}
+      .task-actions{grid-column:2;justify-content:flex-start}
+      .dice-row{gap:12px}
+      .die{width:82px;height:82px;border-radius:21px;padding:13px;gap:6px}
+      .pip{width:13px;height:13px}
+      .section-head{align-items:flex-start;flex-direction:column}
+      .tile-a{left:14px;top:24px;width:160px}
+      .tile-b{right:12px;top:116px;width:145px}
+      .tile-c{width:220px}
+      .center-bubble{width:140px;height:140px;font-size:20px}
+    }
+  </style>
+</head>
+<body>
+  <div class="bubble-field" id="bubbleField"></div>
+
+  <nav class="nav glass">
+    <a href="#home" class="brand" aria-label="Бабл">
+      <span class="brand-mark"></span>
+      <span>Бабл.Поток</span>
+    </a>
+    <div class="nav-links" id="navLinks">
+      <a class="nav-link active" href="#home">Главная</a>
+      <a class="nav-link" href="#app">Задачи</a>
+      <a class="nav-link" href="#game">Кубики</a>
+      <a class="nav-link" href="#features">Фишки</a>
+    </div>
+    <div class="nav-actions">
+      <button class="icon-btn" id="soundBtn" title="Звук включён" aria-label="Переключить звук">🔊</button>
+      <button class="icon-btn mobile-menu" id="menuBtn" aria-label="Меню">☰</button>
+      <button class="btn primary" id="quickAddBtn">＋ Новая задача</button>
+    </div>
+  </nav>
+
+  <main>
+    <section class="hero shell" id="home">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Живое пространство для идей, дел и маленькой удачи</div>
+        <h1>Планируй день <span class="gradient-text">мягко, ярко и играючи.</span></h1>
+        <p class="lead">Современное веб-приложение с бабл-анимациями, быстрым менеджером задач и мини-игрой «Кубики удачи»: бросай кости, собирай комбинации и набирай очки до финального раунда.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#app">Открыть задачи</a>
+          <a class="btn lime" href="#game">Играть в кубики 🎲</a>
+          <button class="btn ghost" id="randomIdeaBtn">Случайная идея ✨</button>
+        </div>
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-value" id="heroDone">0</div>
+            <div class="stat-label">задач выполнено</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="heroFocus">0%</div>
+            <div class="stat-label">фокус на сегодня</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="heroBest">0</div>
+            <div class="stat-label">рекорд в кубиках</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-panel glass">
+        <div class="panel-inner orbital-card">
+          <div class="orbit o1"></div>
+          <div class="orbit o2"></div>
+          <div class="center-bubble">поток<br>дня</div>
+          <div class="floating-tile tile-a">
+            <div class="mini-title">Энергия</div>
+            <div class="mini-big">86%</div>
+            <div class="progress"><span style="width:86%"></span></div>
+          </div>
+          <div class="floating-tile tile-b">
+            <div class="mini-title">Серия побед</div>
+            <div class="mini-big" id="streakTile">×1</div>
+            <div class="progress"><span style="width:62%"></span></div>
+          </div>
+          <div class="floating-tile tile-c">
+            <div class="mini-title">Следующий шаг</div>
+            <div class="mini-big" style="font-size:20px" id="nextTaskTile">Собрать идеи</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell" id="app">
+      <div class="section-head">
+        <div>
+          <h2>Пузырьковый планировщик</h2>
+          <p>Создавай, редактируй, фильтруй и перетаскивай задачи. Всё работает прямо здесь: поиск, сортировка, избранное, массовые действия и отмена удаления.</p>
+        </div>
+        <button class="btn primary" id="addTaskBtn">＋ Добавить</button>
+      </div>
+
+      <div class="app-grid">
+        <aside class="side-panel glass">
+          <div class="field">
+            <label>Быстрые виды</label>
+            <div class="chips" id="viewChips">
+              <button class="chip active" data-view="all">Все</button>
+              <button class="chip" data-view="today">Сегодня</button>
+              <button class="chip" data-view="active">Активные</button>
+              <button class="chip" data-view="done">Готово</button>
+              <button class="chip" data-view="star">Избранное</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="categoryFilter">Категория</label>
+            <select class="select" id="categoryFilter">
+              <option value="all">Все категории</option>
+              <option value="Дизайн">Дизайн</option>
+              <option value="Работа">Работа</option>
+              <option value="Личное">Личное</option>
+              <option value="Идеи">Идеи</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="priorityFilter">Приоритет</label>
+            <select class="select" id="priorityFilter">
+              <option value="all">Любой приоритет</option>
+              <option value="Высокий">Высокий</option>
+              <option value="Средний">Средний</option>
+              <option value="Низкий">Низкий</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Массовые действия</label>
+            <button class="btn ghost" id="completeSelectedBtn">✓ Завершить выбранные</button>
+            <button class="btn danger" id="deleteSelectedBtn">🗑 Удалить выбранные</button>
+          </div>
+          <div class="field">
+            <label>Сохранённые виды</label>
+            <button class="btn ghost small" id="saveViewBtn">Сохранить текущий вид</button>
+            <div class="chips" id="savedViews"></div>
+          </div>
+        </aside>
+
+        <div class="workspace glass">
+          <div class="toolbar">
+            <input class="input" id="searchInput" placeholder="Поиск по задачам..." />
+            <select class="select" id="sortSelect">
+              <option value="manual">Ручной порядок</option>
+              <option value="priority">По приоритету</option>
+              <option value="date">По дате</option>
+              <option value="title">По названию</option>
+            </select>
+            <button class="btn ghost" id="selectAllBtn">Выбрать всё</button>
+            <button class="btn ghost" id="resetFiltersBtn">Сброс</button>
+          </div>
+          <div class="task-list" id="taskList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell" id="game">
+      <div class="section-head">
+        <div>
+          <h2>Мини-игра «Кубики удачи»</h2>
+          <p>У тебя 8 раундов. Бросай две кости, закрывай раунд и собирай комбинации: дубли, сумма 7, сумма 11 и редкий «бабл-джекпот» дают бонусы.</p>
+        </div>
+      </div>
+
+      <div class="game-layout">
+        <div class="game-card glass">
+          <div class="game-top">
+            <div class="score-pills">
+              <div class="score-pill"><span>Очки</span><b id="gameScore">0</b></div>
+              <div class="score-pill"><span>Раунд</span><b id="gameRound">1/8</b></div>
+              <div class="score-pill"><span>Рекорд</span><b id="gameBest">0</b></div>
+            </div>
+            <button class="btn ghost small" id="newGameBtn">Новая игра</button>
+          </div>
+
+          <div class="dice-stage" id="diceStage">
+            <div class="dice-row">
+              <div class="die" id="dieOne"></div>
+              <div class="die" id="dieTwo"></div>
+            </div>
+          </div>
+
+          <div class="game-message" id="gameMessage">Нажми «Бросить кубики», чтобы начать раунд. После броска можно рискнуть и перебросить одну кость или закрыть раунд.</div>
+          <div class="game-controls">
+            <button class="btn primary" id="rollBtn">🎲 Бросить кубики</button>
+            <button class="btn ghost" id="rerollOneBtn" disabled>Перебросить левую</button>
+            <button class="btn ghost" id="rerollTwoBtn" disabled>Перебросить правую</button>
+            <button class="btn lime" id="bankBtn" disabled>Закрыть раунд</button>
+          </div>
+        </div>
+
+        <aside class="game-card glass">
+          <h3 style="font-size:24px;letter-spacing:-.05em;margin-bottom:14px">Комбинации</h3>
+          <div class="rules">
+            <div class="rule"><div class="rule-icon">7</div><div><b>Счастливая семёрка</b><p>Сумма 7 даёт сумму ×2 и +10 очков настроения.</p></div></div>
+            <div class="rule"><div class="rule-icon">＝</div><div><b>Дубль</b><p>Одинаковые значения дают сумму ×3. Дубль 6 —额外 жирный бонус.</p></div></div>
+            <div class="rule"><div class="rule-icon">11</div><div><b>Неоновый взлёт</b><p>Сумма 11 даёт сумму ×2 и красивый всплеск частиц.</p></div></div>
+            <div class="rule"><div class="rule-icon">★</div><div><b>Бабл-джекпот</b><p>Два шестых подряд в закрытых раундах запускают серию и множитель.</p></div></div>
+          </div>
+          <h3 style="font-size:20px;letter-spacing:-.04em;margin:18px 0 10px">История бросков</h3>
+          <div class="history" id="gameHistory"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="shell" id="features">
+      <div class="section-head">
+        <div>
+          <h2>Что внутри</h2>
+          <p>Интерфейс собран как законченный продукт: живые состояния, приятные микровзаимодействия и аккуратная адаптация под мобильные экраны.</p>
+        </div>
+      </div>
+      <div class="features">
+        <article class="feature-card glass" style="--fc:var(--pink)">
+          <div class="feature-icon">🫧</div>
+          <h3>Бабл-анимации</h3>
+          <p>Плавающие пузыри, мягкое свечение, стеклянные панели и градиенты создают ощущение лёгкого движения без перегруза.</p>
+        </article>
+        <article class="feature-card glass" style="--fc:var(--cyan)">
+          <div class="feature-icon">⚡</div>
+          <h3>Живой workflow</h3>
+          <p>Задачи можно создавать, менять, удалять, искать, сортировать, отмечать, выбирать пачками и возвращать через undo.</p>
+        </article>
+        <article class="feature-card glass" style="--fc:var(--lime)">
+          <div class="feature-icon">🎲</div>
+          <h3>Кубики с прогрессией</h3>
+          <p>Короткая игра на 8 раундов с риском, бонусными комбинациями, рекордом, историей и перезапуском.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer glass" id="detailDrawer">
+    <div class="drawer-head">
+      <h3 id="drawerTitle">Задача</h3>
+      <button class="icon-btn" id="closeDrawerBtn">×</button>
+    </div>
+    <p id="drawerDesc" style="color:var(--muted);line-height:1.65"></p>
+    <div class="meta" id="drawerMeta"></div>
+    <div class="field">
+      <label for="drawerNote">Личная заметка</label>
+      <textarea class="textarea" id="drawerNote" placeholder="Добавь контекст, ссылку или мысль..."></textarea>
+    </div>
+    <button class="btn primary" id="saveNoteBtn">Сохранить заметку</button>
+    <button class="btn ghost" id="drawerEditBtn">Редактировать задачу</button>
+    <button class="btn danger" id="drawerDeleteBtn">Удалить задачу</button>
+  </aside>
+
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal glass" id="taskModal">
+    <div class="modal-head">
+      <h3 id="modalTitle">Новая задача</h3>
+      <button class="icon-btn" id="closeModalBtn">×</button>
+    </div>
+    <form id="taskForm">
+      <div class="form-grid">
+        <div class="field full">
+          <label for="taskTitleInput">Название</label>
+          <input class="input" id="taskTitleInput" required maxlength="80" placeholder="Например: придумать бабл-экран" />
+        </div>
+        <div class="field full">
+          <label for="taskDescInput">Описание</label>
+          <textarea class="textarea" id="taskDescInput" maxlength="240" placeholder="Коротко опиши результат..."></textarea>
+        </div>
+        <div class="field">
+          <label for="taskCategoryInput">Категория</label>
+          <select class="select" id="taskCategoryInput">
+            <option>Дизайн</option>
+            <option>Работа</option>
+            <option>Личное</option>
+            <option>Идеи</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="taskPriorityInput">Приоритет</label>
+          <select class="select" id="taskPriorityInput">
+            <option>Средний</option>
+            <option>Высокий</option>
+            <option>Низкий</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="taskDateInput">Дата</label>
+          <input class="input" id="taskDateInput" type="date" />
+        </div>
+        <div class="field">
+          <label for="taskStarInput">Избранное</label>
+          <select class="select" id="taskStarInput">
+            <option value="false">Обычная</option>
+            <option value="true">В избранном</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn primary" type="submit" style="width:100%">Сохранить</button>
+    </form>
+  </div>
+
+  <div class="toast-zone" id="toastZone"></div>
+
+  <script>
+    const todayISO = new Date().toISOString().slice(0,10);
+    const storageKey = "bubbleFlowAppV2";
+    const gameStorageKey = "bubbleDiceBestV2";
+    const state = {
+      tasks: [],
+      selected: new Set(),
+      view: "all",
+      category: "all",
+      priority: "all",
+      search: "",
+      sort: "manual",
+      editingId: null,
+      drawerId: null,
+      savedViews: [],
+      sound: true,
+      dragId: null,
+      undo: null
+    };
+
+    const seedTasks = [
+      {id:crypto.randomUUID(), title:"Собрать мудборд неоновых пузырей", desc:"Подобрать палитру, референсы движения и настроение главного экрана.", category:"Дизайн", priority:"Высокий", date:todayISO, done:false, star:true, note:"Главное — мягкость, глубина и чистый контраст.", created:Date.now()-500000},
+      {id:crypto.randomUUID(), title:"Проверить сценарий мини-игры", desc:"Пройти 8 раундов, проверить бонусы, историю и перезапуск.", category:"Работа", priority:"Средний", date:todayISO, done:false, star:false, note:"", created:Date.now()-400000},
+      {id:crypto.randomUUID(), title:"Записать три идеи для лендинга", desc:"Короткие концепции: студия света, игровой клуб, космический планировщик.", category:"Идеи", priority:"Низкий", date:todayISO, done:true, star:true, note:"Выбрать самую эмоциональную.", created:Date.now()-300000},
+      {id:crypto.randomUUID(), title:"Прогулка без телефона", desc:"20 минут вечером, чтобы разгрузить голову и поймать новые мысли.", category:"Личное", priority:"Средний", date:new Date(Date.now()+86400000).toISOString().slice(0,10), done:false, star:false, note:"", created:Date.now()-200000},
+      {id:crypto.randomUUID(), title:"Отполировать карточки задач", desc:"Hover, drag, пустое состояние, фильтры и быстрые действия.", category:"Дизайн", priority:"Высокий", date:todayISO, done:false, star:false, note:"", created:Date.now()-100000}
+    ];
+
+    const $ = (selector) => document.querySelector(selector);
+    const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+
+    function loadState(){
+      try{
+        const raw = JSON.parse(localStorage.getItem(storageKey) || "null");
+        state.tasks = raw?.tasks?.length ? raw.tasks : seedTasks;
+        state.savedViews = raw?.savedViews || [];
+        state.sound = raw?.sound ?? true;
+      }catch{
+        state.tasks = seedTasks;
+      }
+    }
+
+    function persist(){
+      localStorage.setItem(storageKey, JSON.stringify({tasks:state.tasks, savedViews:state.savedViews, sound:state.sound}));
+    }
+
+    function makeBubbles(){
+      const field = $("#bubbleField");
+      const colors = [
+        ["rgba(255,78,205,.55)","rgba(139,92,246,.28)"],
+        ["rgba(34,211,238,.48)","rgba(59,130,246,.25)"],
+        ["rgba(163,255,18,.34)","rgba(255,176,32,.18)"],
+        ["rgba(192,38,211,.42)","rgba(255,78,205,.2)"]
+      ];
+      field.innerHTML = "";
+      for(let i=0;i<28;i++){
+        const bubbleEl = document.createElement("span");
+        const pair = colors[i % colors.length];
+        bubbleEl.className = "bubble";
+        bubbleEl.style.setProperty("--s", `${28 + Math.random()*120}px`);
+        bubbleEl.style.setProperty("--x", `${Math.random()*100}%`);
+        bubbleEl.style.setProperty("--y", `${Math.random()*100}%`);
+        bubbleEl.style.setProperty("--o", `${.16 + Math.random()*.32}`);
+        bubbleEl.style.setProperty("--b", `${Math.random()*2}px`);
+        bubbleEl.style.setProperty("--t", `${7 + Math.random()*10}s`);
+        bubbleEl.style.setProperty("--d", `${-Math.random()*8}s`);
+        bubbleEl.style.setProperty("--c1", pair[0]);
+        bubbleEl.style.setProperty("--c2", pair[1]);
+        field.appendChild(bubbleEl);
+      }
+    }
+
+    let audioCtx = null;
+    function beep(freq=440, dur=.06, type="sine", gain=.035){
+      if(!state.sound) return;
+      try{
+        audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const amp = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        amp.gain.setValueAtTime(gain, audioCtx.currentTime);
+        amp.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + dur);
+        osc.connect(amp);
+        amp.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      }catch{}
+    }
+
+    function toast(message, actionText, action){
+      const item = document.createElement("div");
+      item.className = "toast";
+      item.innerHTML = `<span>${message}</span>`;
+      if(actionText){
+        const btn = document.createElement("button");
+        btn.className = "btn small ghost";
+        btn.textContent = actionText;
+        btn.onclick = () => { action?.(); item.remove(); };
+        item.appendChild(btn);
+      }
+      $("#toastZone").appendChild(item);
+      setTimeout(() => item.remove(), actionText ? 6500 : 3200);
+    }
+
+    function priorityClass(priority){
+      return priority === "Высокий" ? "high" : priority === "Средний" ? "medium" : "low";
+    }
+
+    function filteredTasks(){
+      let list = [...state.tasks];
+      if(state.view === "today") list = list.filter(t => t.date === todayISO);
+      if(state.view === "active") list = list.filter(t => !t.done);
+      if(state.view === "done") list = list.filter(t => t.done);
+      if(state.view === "star") list = list.filter(t => t.star);
+      if(state.category !== "all") list = list.filter(t => t.category === state.category);
+      if(state.priority !== "all") list = list.filter(t => t.priority === state.priority);
+      if(state.search.trim()){
+        const q = state.search.trim().toLowerCase();
+        list = list.filter(t => [t.title,t.desc,t.category,t.priority,t.note].join(" ").toLowerCase().includes(q));
+      }
+      const rank = {"Высокий":0,"Средний":1,"Низкий":2};
+      if(state.sort === "priority") list.sort((a,b) => rank[a.priority] - rank[b.priority]);
+      if(state.sort === "date") list.sort((a,b) => a.date.localeCompare(b.date));
+      if(state.sort === "title") list.sort((a,b) => a.title.localeCompare(b.title, "ru"));
+      return list;
+    }
+
+    function renderTasks(){
+      const listEl = $("#taskList");
+      const list = filteredTasks();
+      listEl.innerHTML = "";
+      if(!list.length){
+        listEl.innerHTML = `<div class="empty">Ничего не найдено. Измени фильтры или создай новую задачу ✨</div>`;
+      }else{
+        list.forEach(task => {
+          const card = document.createElement("article");
+          card.className = `task-card ${task.done ? "completed" : ""}`;
+          card.draggable = state.sort === "manual";
+          card.dataset.id = task.id;
+          card.innerHTML = `
+            <button class="check ${task.done ? "done" : ""}" data-action="toggle" title="Готово">${task.done ? "✓" : ""}</button>
+            <div data-action="open">
+              <div class="task-title">${escapeHTML(task.title)}</div>
+              <div class="task-desc">${escapeHTML(task.desc || "Без описания")}</div>
+              <div class="meta">
+                <span class="tag ${priorityClass(task.priority)}">● ${task.priority}</span>
+                <span class="tag">🏷 ${task.category}</span>
+                <span class="tag">📅 ${formatDate(task.date)}</span>
+                ${task.star ? `<span class="tag">★ Избранное</span>` : ""}
+                ${state.selected.has(task.id) ? `<span class="tag">Выбрано</span>` : ""}
+              </div>
+            </div>
+            <div class="task-actions">
+              <button class="tiny-btn" data-action="select" title="Выбрать">${state.selected.has(task.id) ? "☑" : "☐"}</button>
+              <button class="tiny-btn" data-action="star" title="Избранное">${task.star ? "★" : "☆"}</button>
+              <button class="tiny-btn" data-action="edit" title="Редактировать">✎</button>
+              <button class="tiny-btn" data-action="delete" title="Удалить">🗑</button>
+            </div>
+          `;
+          card.addEventListener("click", (event) => {
+            const action = event.target.closest("[data-action]")?.dataset.action;
+            if(!action) return;
+            event.stopPropagation();
+            if(action === "toggle") toggleTask(task.id);
+            if(action === "select") toggleSelect(task.id);
+            if(action === "star") starTask(task.id);
+            if(action === "edit") openModal(task.id);
+            if(action === "delete") deleteTasks([task.id]);
+            if(action === "open") openDrawer(task.id);
+          });
+          card.addEventListener("dragstart", () => {
+            state.dragId = task.id;
+            card.classList.add("dragging");
+          });
+          card.addEventListener("dragend", () => {
+            state.dragId = null;
+            card.classList.remove("dragging");
+          });
+          card.addEventListener("dragover", (event) => event.preventDefault());
+          card.addEventListener("drop", (event) => {
+            event.preventDefault();
+            reorderTasks(state.dragId, task.id);
+          });
+          listEl.appendChild(card);
+        });
+      }
+      updateStats();
+      renderSavedViews();
+      persist();
+    }
+
+    function escapeHTML(str){
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[s]));
+    }
+
+    function formatDate(iso){
+      if(!iso) return "без даты";
+      const d = new Date(iso + "T00:00:00");
+      return d.toLocaleDateString("ru-RU", {day:"2-digit", month:"short"});
+    }
+
+    function updateStats(){
+      const done = state.tasks.filter(t => t.done).length;
+      const total = state.tasks.length || 1;
+      $("#heroDone").textContent = done;
+      $("#heroFocus").textContent = Math.round(done / total * 100) + "%";
+      const next = state.tasks.find(t => !t.done);
+      $("#nextTaskTile").textContent = next ? next.title.slice(0,24) : "Всё готово!";
+      $("#heroBest").textContent = localStorage.getItem(gameStorageKey) || 0;
+    }
+
+    function toggleTask(id){
+      const task = state.tasks.find(t => t.id === id);
+      if(!task) return;
+      task.done = !task.done;
+      beep(task.done ? 740 : 360, .07, "triangle");
+      renderTasks();
+    }
+
+    function starTask(id){
+      const task = state.tasks.find(t => t.id === id);
+      if(!task) return;
+      task.star = !task.star;
+      beep(620, .05, "sine");
+      renderTasks();
+    }
+
+    function toggleSelect(id){
+      state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
+      renderTasks();
+    }
+
+    function deleteTasks(ids){
+      const removed = state.tasks.filter(t => ids.includes(t.id));
+      if(!removed.length) return;
+      const positions = removed.map(t => ({task:t, index:state.tasks.findIndex(x => x.id === t.id)}));
+      state.tasks = state.tasks.filter(t => !ids.includes(t.id));
+      ids.forEach(id => state.selected.delete(id));
+      state.undo = positions;
+      beep(180, .08, "sawtooth", .025);
+      renderTasks();
+      toast(`Удалено задач: ${removed.length}`, "Отменить", () => {
+        positions.sort((a,b)=>a.index-b.index).forEach(({task,index}) => state.tasks.splice(Math.min(index,state.tasks.length),0,task));
+        renderTasks();
+      });
+      closeDrawer();
+    }
+
+    function reorderTasks(fromId, toId){
+      if(!fromId || !toId || fromId === toId || state.sort !== "manual") return;
+      const fromIndex = state.tasks.findIndex(t => t.id === fromId);
+      const toIndex = state.tasks.findIndex(t => t.id === toId);
+      const [moved] = state.tasks.splice(fromIndex, 1);
+      state.tasks.splice(toIndex, 0, moved);
+      beep(500, .04);
+      renderTasks();
+    }
+
+    function openModal(id=null){
+      state.editingId = id;
+      const task = id ? state.tasks.find(t => t.id === id) : null;
+      $("#modalTitle").textContent = task ? "Редактировать задачу" : "Новая задача";
+      $("#taskTitleInput").value = task?.title || "";
+      $("#taskDescInput").value = task?.desc || "";
+      $("#taskCategoryInput").value = task?.category || "Дизайн";
+      $("#taskPriorityInput").value = task?.priority || "Средний";
+      $("#taskDateInput").value = task?.date || todayISO;
+      $("#taskStarInput").value = String(task?.star || false);
+      $("#modalBackdrop").classList.add("open");
+      $("#taskModal").classList.add("open");
+      setTimeout(() => $("#taskTitleInput").focus(), 80);
+    }
+
+    function closeModal(){
+      $("#modalBackdrop").classList.remove("open");
+      $("#taskModal").classList.remove("open");
+      state.editingId = null;
+    }
+
+    function openDrawer(id){
+      const task = state.tasks.find(t => t.id === id);
+      if(!task) return;
+      state.drawerId = id;
+      $("#drawerTitle").textContent = task.title;
+      $("#drawerDesc").textContent = task.desc || "Без описания";
+      $("#drawerNote").value = task.note || "";
+      $("#drawerMeta").innerHTML = `
+        <span class="tag ${priorityClass(task.priority)}">● ${task.priority}</span>
+        <span class="tag">🏷 ${task.category}</span>
+        <span class="tag">📅 ${formatDate(task.date)}</span>
+        <span class="tag">${task.done ? "✓ Готово" : "◌ Активна"}</span>
+      `;
+      $("#drawerBackdrop").classList.add("open");
+      $("#detailDrawer").classList.add("open");
+    }
+
+    function closeDrawer(){
+      $("#drawerBackdrop").classList.remove("open");
+      $("#detailDrawer").classList.remove("open");
+      state.drawerId = null;
+    }
+
+    function renderSavedViews(){
+      const wrap = $("#savedViews");
+      wrap.innerHTML = "";
+      state.savedViews.forEach((view, index) => {
+        const btn = document.createElement("button");
+        btn.className = "chip";
+        btn.textContent = view.name;
+        btn.onclick = () => {
+          Object.assign(state, view.settings);
+          syncControls();
+          renderTasks();
+          toast(`Вид «${view.name}» применён`);
+        };
+        btn.oncontextmenu = (event) => {
+          event.preventDefault();
+          state.savedViews.splice(index,1);
+          renderTasks();
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function syncControls(){
+      $("#categoryFilter").value = state.category;
+      $("#priorityFilter").value = state.priority;
+      $("#searchInput").value = state.search;
+      $("#sortSelect").value = state.sort;
+      $$("#viewChips .chip").forEach(chip => chip.classList.toggle("active", chip.dataset.view === state.view));
+    }
+
+    const game = {
+      score:0, round:1, maxRound:8, dice:[1,1], rolled:false, rolling:false, history:[], lastBankWasSix:false, streak:1, finished:false
+    };
+
+    const pipMap = {
+      1:[4],
+      2:[0,8],
+      3:[0,4,8],
+      4:[0,2,6,8],
+      5:[0,2,4,6,8],
+      6:[0,2,3,5,6,8]
+    };
+
+    function renderDie(el, value){
+      el.innerHTML = "";
+      for(let i=0;i<9;i++){
+        const pip = document.createElement("span");
+        pip.className = "pip" + (pipMap[value].includes(i) ? " on" : "");
+        el.appendChild(pip);
+      }
+    }
+
+    function rollValue(){ return Math.floor(Math.random()*6)+1; }
+
+    function renderGame(){
+      renderDie($("#dieOne"), game.dice[0]);
+      renderDie($("#dieTwo"), game.dice[1]);
+      $("#gameScore").textContent = game.score;
+      $("#gameRound").textContent = `${Math.min(game.round, game.maxRound)}/${game.maxRound}`;
+      $("#gameBest").textContent = localStorage.getItem(gameStorageKey) || 0;
+      $("#streakTile").textContent = `×${game.streak}`;
+      $("#rollBtn").disabled = game.rolled || game.rolling || game.finished;
+      $("#rerollOneBtn").disabled = !game.rolled || game.rolling || game.finished;
+      $("#rerollTwoBtn").disabled = !game.rolled || game.rolling || game.finished;
+      $("#bankBtn").disabled = !game.rolled || game.rolling || game.finished;
+      $("#gameHistory").innerHTML = game.history.length ? game.history.map(h => `<div class="history-item"><span>${h.left}</span><b>${h.right}</b></div>`).join("") : `<div class="empty" style="padding:18px">История появится после первого закрытого раунда.</div>`;
+      updateStats();
+    }
+
+    function animateDice(indices=[0,1]){
+      game.rolling = true;
+      renderGame();
+      const els = [$("#dieOne"), $("#dieTwo")];
+      indices.forEach(i => els[i].classList.add("rolling"));
+      beep(260, .08, "square", .025);
+      setTimeout(() => beep(390, .08, "triangle", .025), 180);
+      setTimeout(() => {
+        indices.forEach(i => {
+          game.dice[i] = rollValue();
+          els[i].classList.remove("rolling");
+        });
+        game.rolling = false;
+        game.rolled = true;
+        const sum = game.dice[0] + game.dice[1];
+        $("#gameMessage").textContent = `Выпало ${game.dice[0]} и ${game.dice[1]} — сумма ${sum}. Закрой раунд или рискни перебросить одну кость.`;
+        if(sum === 7 || sum === 11 || game.dice[0] === game.dice[1]) burstConfetti(18);
+        renderGame();
+      }, 720);
+    }
+
+    function bankRound(){
+      if(!game.rolled || game.finished) return;
+      const [a,b] = game.dice;
+      const sum = a+b;
+      let points = sum;
+      let label = `+${points}`;
+      let special = false;
+
+      if(a === b){
+        points = sum * 3;
+        label = `Дубль! +${points}`;
+        special = true;
+      }
+      if(sum === 7){
+        points = sum * 2 + 10;
+        label = `Семёрка! +${points}`;
+        special = true;
+      }
+      if(sum === 11){
+        points = sum * 2;
+        label = `Взлёт 11! +${points}`;
+        special = true;
+      }
+      if(a === 6 && b === 6){
+        points += game.lastBankWasSix ? 60 : 24;
+        game.streak = game.lastBankWasSix ? game.streak + 1 : 2;
+        game.lastBankWasSix = true;
+        label = game.streak > 2 ? `Бабл-джекпот ×${game.streak}! +${points}` : `Две шестёрки! +${points}`;
+        special = true;
+      }else{
+        game.lastBankWasSix = false;
+        game.streak = Math.max(1, game.streak);
+      }
+
+      points *= game.streak > 2 ? 1.25 : 1;
+      points = Math.round(points);
+      game.score += points;
+      game.history.unshift({left:`Раунд ${game.round}: ${a}+${b}`, right:label});
+      $("#gameMessage").textContent = `${label}. Очки сохранены. ${game.round < game.maxRound ? "Следующий раунд ждёт броска." : "Финал!"}`;
+      game.rolled = false;
+      game.round += 1;
+      special ? burstConfetti(34) : beep(660, .08, "triangle");
+      if(game.round > game.maxRound) finishGame();
+      renderGame();
+    }
+
+    function finishGame(){
+      game.finished = true;
+      const best = Number(localStorage.getItem(gameStorageKey) || 0);
+      if(game.score > best){
+        localStorage.setItem(gameStorageKey, String(game.score));
+        $("#gameMessage").textContent = `Игра завершена! Новый рекорд: ${game.score} очков. Нажми «Новая игра», чтобы повторить.`;
+        toast(`Новый рекорд в кубиках: ${game.score} 🎲`);
+        burstConfetti(70);
+      }else{
+        $("#gameMessage").textContent = `Игра завершена: ${game.score} очков. Рекорд пока ${best}. Попробуй ещё раз!`;
+      }
+    }
+
+    function resetGame(){
+      Object.assign(game, {score:0, round:1, dice:[1,1], rolled:false, rolling:false, history:[], lastBankWasSix:false, streak:1, finished:false});
+      $("#gameMessage").textContent = "Новая партия началась. Бросай кубики и собирай комбинации.";
+      beep(520, .07);
+      renderGame();
+    }
+
+    function burstConfetti(count){
+      const stage = $("#diceStage");
+      const colors = ["#ff4ecd","#22d3ee","#a3ff12","#ffb020","#8b5cf6","#34d399"];
+      for(let i=0;i<count;i++){
+        const piece = document.createElement("span");
+        piece.className = "confetti";
+        piece.style.setProperty("--dx", `${-170 + Math.random()*340}px`);
+        piece.style.setProperty("--cc", colors[i % colors.length]);
+        piece.style.left = `${35 + Math.random()*30}%`;
+        piece.style.top = `${30 + Math.random()*25}%`;
+        piece.style.animationDelay = `${Math.random()*.12}s`;
+        stage.appendChild(piece);
+        setTimeout(() => piece.remove(), 1100);
+      }
+      beep(880, .08, "sine", .03);
+      setTimeout(() => beep(1180, .08, "sine", .025), 90);
+    }
+
+    function bindEvents(){
+      $("#menuBtn").onclick = () => $("#navLinks").classList.toggle("open");
+      $$(".nav-link").forEach(link => link.onclick = () => $("#navLinks").classList.remove("open"));
+      $("#soundBtn").onclick = () => {
+        state.sound = !state.sound;
+        $("#soundBtn").textContent = state.sound ? "🔊" : "🔇";
+        $("#soundBtn").title = state.sound ? "Звук включён" : "Звук выключен";
+        persist();
+        if(state.sound) beep(700,.06);
+      };
+
+      $("#quickAddBtn").onclick = () => openModal();
+      $("#addTaskBtn").onclick = () => openModal();
+      $("#closeModalBtn").onclick = closeModal;
+      $("#modalBackdrop").onclick = closeModal;
+      $("#closeDrawerBtn").onclick = closeDrawer;
+      $("#drawerBackdrop").onclick = closeDrawer;
+
+      $("#taskForm").onsubmit = (event) => {
+        event.preventDefault();
+        const payload = {
+          title:$("#taskTitleInput").value.trim(),
+          desc:$("#taskDescInput").value.trim(),
+          category:$("#taskCategoryInput").value,
+          priority:$("#taskPriorityInput").value,
+          date:$("#taskDateInput").value || todayISO,
+          star:$("#taskStarInput").value === "true"
+        };
+        if(!payload.title) return;
+        if(state.editingId){
+          const task = state.tasks.find(t => t.id === state.editingId);
+          Object.assign(task, payload);
+          toast("Задача обновлена");
+        }else{
+          state.tasks.unshift({id:crypto.randomUUID(), ...payload, done:false, note:"", created:Date.now()});
+          toast("Задача создана");
+        }
+        beep(720,.07,"triangle");
+        closeModal();
+        renderTasks();
+      };
+
+      $("#drawerEditBtn").onclick = () => {
+        const id = state.drawerId;
+        closeDrawer();
+        openModal(id);
+      };
+      $("#drawerDeleteBtn").onclick = () => state.drawerId && deleteTasks([state.drawerId]);
+      $("#saveNoteBtn").onclick = () => {
+        const task = state.tasks.find(t => t.id === state.drawerId);
+        if(!task) return;
+        task.note = $("#drawerNote").value;
+        persist();
+        toast("Заметка сохранена");
+        beep(640,.05);
+      };
+
+      $("#viewChips").onclick = (event) => {
+        const chip = event.target.closest(".chip");
+        if(!chip) return;
+        state.view = chip.dataset.view;
+        syncControls();
+        renderTasks();
+      };
+      $("#categoryFilter").onchange = e => { state.category = e.target.value; renderTasks(); };
+      $("#priorityFilter").onchange = e => { state.priority = e.target.value; renderTasks(); };
+      $("#sortSelect").onchange = e => { state.sort = e.target.value; renderTasks(); };
+      $("#searchInput").oninput = e => { state.search = e.target.value; renderTasks(); };
+      $("#resetFiltersBtn").onclick = () => {
+        Object.assign(state, {view:"all", category:"all", priority:"all", search:"", sort:"manual"});
+        syncControls();
+        renderTasks();
+      };
+      $("#selectAllBtn").onclick = () => {
+        const visible = filteredTasks();
+        const allSelected = visible.every(t => state.selected.has(t.id));
+        visible.forEach(t => allSelected ? state.selected.delete(t.id) : state.selected.add(t.id));
+        renderTasks();
+      };
+      $("#completeSelectedBtn").onclick = () => {
+        if(!state.selected.size) return toast("Сначала выбери задачи");
+        state.tasks.forEach(t => { if(state.selected.has(t.id)) t.done = true; });
+        toast("Выбранные задачи завершены");
+        state.selected.clear();
+        beep(760,.08);
+        renderTasks();
+      };
+      $("#deleteSelectedBtn").onclick = () => {
+        if(!state.selected.size) return toast("Сначала выбери задачи");
+        deleteTasks([...state.selected]);
+      };
+      $("#saveViewBtn").onclick = () => {
+        const name = `Вид ${state.savedViews.length + 1}`;
+        state.savedViews.push({name, settings:{view:state.view, category:state.category, priority:state.priority, search:state.search, sort:state.sort}});
+        renderTasks();
+        toast("Вид сохранён. Правый клик по чипу удаляет его.");
+      };
+
+      $("#randomIdeaBtn").onclick = () => {
+        const ideas = [
+          ["Сделать экран вдохновения", "Собери 5 карточек с настроением, цветом и движением для будущего проекта."],
+          ["Запустить спринт фокуса", "Выбери одну главную задачу и поставь таймер на 25 минут без отвлечений."],
+          ["Придумать бабл-персонажа", "Нарисуй пузырь с характером: цвет, эмоция, маленькая суперсила."],
+          ["Устроить вечер без шума", "Тёплый свет, чай, музыка и список мыслей на завтра."]
+        ];
+        const pick = ideas[Math.floor(Math.random()*ideas.length)];
+        state.tasks.unshift({id:crypto.randomUUID(), title:pick[0], desc:pick[1], category:"Идеи", priority:"Низкий", date:todayISO, done:false, star:true, note:"", created:Date.now()});
+        renderTasks();
+        toast("Случайная идея добавлена в задачи ✨");
+        burstConfetti(16);
+      };
+
+      $("#rollBtn").onclick = () => {
+        if(game.finished || game.rolled) return;
+        $("#gameMessage").textContent = "Кубики крутятся...";
+        animateDice([0,1]);
+      };
+      $("#rerollOneBtn").onclick = () => {
+        $("#gameMessage").textContent = "Риск! Перебрасываем левую кость.";
+        animateDice([0]);
+      };
+      $("#rerollTwoBtn").onclick = () => {
+        $("#gameMessage").textContent = "Риск! Перебрасываем правую кость.";
+        animateDice([1]);
+      };
+      $("#bankBtn").onclick = bankRound;
+      $("#newGameBtn").onclick = resetGame;
+
+      window.addEventListener("keydown", event => {
+        if(event.key === "Escape"){ closeModal(); closeDrawer(); $("#navLinks").classList.remove("open"); }
+      });
+
+      const sections = $$("main section[id]");
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if(entry.isIntersecting){
+            $$(".nav-link").forEach(link => link.classList.toggle("active", link.getAttribute("href") === "#" + entry.target.id));
+          }
+        });
+      }, {rootMargin:"-35% 0px -55% 0px", threshold:0});
+      sections.forEach(sec => observer.observe(sec));
+    }
+
+    loadState();
+    makeBubbles();
+    bindEvents();
+    syncControls();
+    $("#soundBtn").textContent = state.sound ? "🔊" : "🔇";
+    renderTasks();
+    renderGame();
+  </script>
+</body>
+</html>
 
